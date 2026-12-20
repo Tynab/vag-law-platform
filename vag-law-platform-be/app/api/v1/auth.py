@@ -1,0 +1,73 @@
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import OAuth2PasswordRequestForm
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.database import get_db
+from app.core.security import (
+    create_access_token,
+    get_current_user,
+    hash_password,
+    verify_password,
+)
+from app.models.user import User
+from app.schemas.auth import Token, UserCreate, UserRead
+from app.services.activity import record_activity
+
+router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+
+@router.post("/register", response_model=Token, status_code=status.HTTP_201_CREATED)
+async def register(payload: UserCreate, db: AsyncSession = Depends(get_db)) -> Token:
+    email = payload.email.lower().strip()
+    existing = await db.scalar(select(User).where(User.email == email))
+    if existing:
+        raise HTTPException(status_code=409, detail="Email đã được sử dụng.")
+
+    user = User(
+        email=email,
+        full_name=payload.full_name.strip(),
+        hashed_password=hash_password(payload.password),
+    )
+    db.add(user)
+    await db.flush()
+    await record_activity(
+        db,
+        user_id=user.id,
+        action="user.registered",
+        resource_type="user",
+        resource_id=str(user.id),
+    )
+    await db.commit()
+    await db.refresh(user)
+    return Token(access_token=create_access_token(user.id), user=UserRead.model_validate(user))
+
+
+@router.post("/login", response_model=Token)
+async def login(
+    form: OAuth2PasswordRequestForm = Depends(),
+    db: AsyncSession = Depends(get_db),
+) -> Token:
+    user = await db.scalar(select(User).where(User.email == form.username.lower().strip()))
+    if user is None or not verify_password(form.password, user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Email hoặc mật khẩu không đúng.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if not user.is_active:
+        raise HTTPException(status_code=403, detail="Tài khoản đã bị khóa.")
+    await record_activity(
+        db,
+        user_id=user.id,
+        action="user.logged_in",
+        resource_type="user",
+        resource_id=str(user.id),
+    )
+    await db.commit()
+    return Token(access_token=create_access_token(user.id), user=UserRead.model_validate(user))
+
+
+@router.get("/me", response_model=UserRead)
+async def me(current_user: User = Depends(get_current_user)) -> User:
+    return current_user

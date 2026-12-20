@@ -1,0 +1,104 @@
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import URL
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    app_name: str = "VAG Knowledge Platform"
+    environment: str = "development"
+    debug: bool = False
+    api_v1_prefix: str = "/api/v1"
+    cors_origins: str = ""
+
+    secret_key: str = Field(min_length=16)
+    access_token_expire_minutes: int = 1440
+    db_user: str
+    db_pass: str
+    postgres_database: str
+    db_host: str
+    db_port: int
+    db_ssl_mode: Literal["disable", "prefer", "require", "verify-ca", "verify-full"] = (
+        "prefer"
+    )
+    db_ssl_root_cert: str | None = None
+    db_pool_size: int = Field(default=5, ge=1)
+    db_max_overflow: int = Field(default=10, ge=0)
+    db_pool_timeout_seconds: int = Field(default=30, ge=1)
+    db_pool_recycle_seconds: int = Field(default=1800, ge=1)
+
+    openai_api_key: str
+    openai_vision_model: str = "gpt-5.6-terra"
+    openai_embedding_model: str = "text-embedding-3-small"
+    openai_embedding_dimension: int = 1536
+
+    pinecone_api_key: str
+    pinecone_index_host: str
+    pinecone_index_name: str = "vag-knowledge"
+
+    # Leave both credentials unset on ECS so boto3 uses the task IAM role.
+    aws_access_key_id: str | None = None
+    aws_secret_access_key: str | None = None
+    aws_region: str
+    s3_bucket_name: str
+    s3_endpoint_url: str | None = None
+    s3_public_endpoint_url: str | None = None
+    s3_server_side_encryption: str | None = "AES256"
+    s3_presigned_url_expire_seconds: int = 3600
+
+    max_upload_size_mb: int = 50
+    vag_render_dpi: int = 160
+    vag_top_k: int = 8
+    vag_max_source_images: int = 4
+    vag_chunk_size_chars: int = 5000
+    vag_chunk_overlap_chars: int = 500
+    vag_embedding_batch_size: int = 64
+
+    @model_validator(mode="after")
+    def validate_aws_credentials(self) -> "Settings":
+        if bool(self.aws_access_key_id) != bool(self.aws_secret_access_key):
+            raise ValueError(
+                "AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY must either both be set "
+                "or both be unset"
+            )
+        return self
+
+    @property
+    def max_upload_size_bytes(self) -> int:
+        return self.max_upload_size_mb * 1024 * 1024
+
+    @property
+    def allowed_cors_origins(self) -> list[str]:
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def database_dsn(self) -> str:
+        query = {} if self.db_ssl_mode == "disable" else {"ssl": self.db_ssl_mode}
+        if self.db_ssl_root_cert:
+            query["sslrootcert"] = self.db_ssl_root_cert
+        return URL.create(
+            drivername="postgresql+asyncpg",
+            username=self.db_user,
+            password=self.db_pass,
+            host=self.db_host,
+            port=self.db_port,
+            database=self.postgres_database,
+            query=query,
+        ).render_as_string(hide_password=False)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()  # type: ignore[call-arg]
+
+
+settings = get_settings()

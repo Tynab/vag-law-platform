@@ -1,0 +1,1 @@
+"""VAG Knowledge Platform backend."""
