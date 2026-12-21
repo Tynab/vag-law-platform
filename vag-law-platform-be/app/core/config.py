@@ -27,6 +27,9 @@ class Settings(BaseSettings):
 
     secret_key: str = Field(min_length=32)
     access_token_expire_minutes: int = 1440
+    # Failed logins allowed per e-mail within the window before answering 429.
+    login_max_failed_attempts: int = Field(default=10, ge=1)
+    login_lockout_window_seconds: int = Field(default=900, ge=1)
     db_user: str
     db_pass: str
     postgres_database: str

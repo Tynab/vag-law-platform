@@ -93,7 +93,10 @@ def providers(monkeypatch: pytest.MonkeyPatch) -> dict[str, MagicMock]:
 
 @pytest.fixture
 async def client(clean_database: None) -> AsyncIterator[AsyncClient]:
+    from app.api.v1.auth import failed_logins
     from app.main import app
+
+    failed_logins._attempts.clear()
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as http:

@@ -284,3 +284,20 @@ async def test_upload_without_or_over_content_length_is_refused(
     too_big = {**headers, "Content-Length": str(settings.max_upload_size_bytes * 2)}
     response = await client.post("/api/v1/documents", headers=too_big, content=b"x")
     assert response.status_code == 413
+
+
+async def test_repeated_failed_logins_are_throttled(
+    client: AsyncClient, register, password: str, monkeypatch
+) -> None:
+    from app.api.v1 import auth
+
+    monkeypatch.setattr(auth.failed_logins, "max_attempts", 2)
+    await register()
+    wrong = {"username": "luatsu@example.vn", "password": password[::-1]}
+    for _ in range(2):
+        assert (await client.post("/api/v1/auth/login", data=wrong)).status_code == 401
+    blocked = await client.post(
+        "/api/v1/auth/login", data={"username": "luatsu@example.vn", "password": password}
+    )
+    assert blocked.status_code == 429
+    assert int(blocked.headers["retry-after"]) > 0

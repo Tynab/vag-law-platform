@@ -173,6 +173,8 @@ Mỗi người dùng chỉ thấy văn bản, vector (namespace Pinecone `user-<
 - Xử lý văn bản chạy bằng background task trong tiến trình API, có giới hạn số văn bản đồng thời.
   Văn bản bị gián đoạn được đánh dấu lỗi hoặc bị treo và có thể xử lý lại; triển khai nhiều máy
   nên chuyển sang hàng đợi công việc riêng.
-- Đăng ký tài khoản đang mở cho mọi người và chưa giới hạn số lần đăng nhập sai.
+- Đăng ký tài khoản đang mở cho mọi người. Đăng nhập sai quá `LOGIN_MAX_FAILED_ATTEMPTS` lần
+  (mặc định 10) trong `LOGIN_LOCKOUT_WINDOW_SECONDS` giây tạm khóa email đó; bộ đếm nằm trong
+  từng tiến trình API.
 - Văn bản đã lập chỉ mục trước khi có bảng `document_chunks` vẫn truy vấn được: nội dung đoạn
   được đọc từ metadata cũ trong Pinecone.

@@ -41,7 +41,9 @@ def upgrade() -> None:
     for column in ("key_points", "legal_basis"):
         op.add_column(
             "query_history",
-            sa.Column(column, postgresql.JSONB(), server_default=sa.text("'[]'::jsonb"), nullable=False),
+            sa.Column(
+                column, postgresql.JSONB(), server_default=sa.text("'[]'::jsonb"), nullable=False
+            ),
         )
     op.add_column(
         "query_history",
