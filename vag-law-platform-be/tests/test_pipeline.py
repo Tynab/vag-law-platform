@@ -287,3 +287,19 @@ def test_page_rendering_is_capped(monkeypatch) -> None:
     page = vag.render_page(raw, "application/pdf", 0)
     with pymupdf.open(stream=page.image_bytes, filetype="png") as image:
         assert max(image[0].rect.width, image[0].rect.height) <= 800
+
+
+async def test_failure_after_partial_writes_does_not_deadlock(fakes, monkeypatch) -> None:
+    # Fail after the ingestion transaction already updated the document row (row lock held).
+    real_record_activity = vag.record_activity
+
+    async def flaky_record_activity(db, **kwargs):
+        if kwargs["action"] == "document.processed":
+            await db.flush()
+            raise RuntimeError("boom")
+        return await real_record_activity(db, **kwargs)
+
+    monkeypatch.setattr(vag, "record_activity", flaky_record_activity)
+    document_id = await make_document(fakes, pages=1)
+    await vag.process_document(document_id)
+    assert (await load(document_id)).status == DocumentStatus.FAILED

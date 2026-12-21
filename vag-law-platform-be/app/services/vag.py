@@ -674,9 +674,18 @@ async def _process_document(document_id: UUID) -> None:
         except BaseException as exc:
             # BaseException: a cancelled task (shutdown) must not leave the row "processing".
             logger.exception("Ingestion failed for document %s", document_id)
+            # Release this transaction first: it may hold the row lock _mark_failed needs.
+            await asyncio.shield(_rollback_quietly(db))
             await asyncio.shield(_mark_failed(document_id, exc))
             if not isinstance(exc, Exception):
                 raise
+
+
+async def _rollback_quietly(db) -> None:
+    try:
+        await db.rollback()
+    except Exception:
+        logger.exception("Rollback after a failed ingestion failed")
 
 
 async def _mark_failed(document_id: UUID, exc: BaseException) -> None:
