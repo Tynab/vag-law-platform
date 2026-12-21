@@ -1,29 +1,30 @@
 "use client";
 
 import { ChangeEvent, FormEvent, useCallback, useEffect, useState } from "react";
-import { Download, FileText, Pencil, RefreshCw, Trash2, UploadCloud, X } from "lucide-react";
+import {
+  Download,
+  FileText,
+  Pencil,
+  RefreshCw,
+  RotateCcw,
+  Trash2,
+  UploadCloud,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
+import {
+  confidentialityLabel,
+  confidentialityLabels,
+  legalStatusColors,
+  legalStatusLabels,
+} from "@/lib/labels";
 import type { DocumentItem } from "@/lib/types";
 import { PageHeading } from "@/components/page-heading";
 import { StatusPill } from "@/components/status-pill";
 
-const legalLabels: Record<string, string> = {
-  unknown: "Chưa xác minh",
-  draft: "Dự thảo",
-  effective: "Còn hiệu lực",
-  partially_effective: "Hiệu lực một phần",
-  expired: "Hết hiệu lực",
-  repealed: "Đã bãi bỏ",
-};
-const legalColors: Record<string, string> = {
-  unknown: "bg-amber-100 text-amber-900",
-  draft: "bg-slate-100 text-slate-700",
-  effective: "bg-emerald-100 text-emerald-800",
-  partially_effective: "bg-blue-100 text-blue-800",
-  expired: "bg-orange-100 text-orange-800",
-  repealed: "bg-red-100 text-red-800",
-};
+const PENDING_STATUSES: DocumentItem["status"][] = ["uploaded", "processing"];
+const POLL_INTERVAL_MS = 8000;
 
 function formatBytes(value: number) {
   return value < 1024 * 1024
@@ -42,18 +43,27 @@ export default function DocumentsPage() {
     confidentiality: "internal",
   });
   const load = useCallback(
-    () =>
+    (options: { silent?: boolean } = {}) =>
       api<DocumentItem[]>("/documents")
         .then(setDocuments)
-        .catch((error) => toast.error(error.message)),
+        .catch((error) => {
+          // Background polling should not stack up a toast every few seconds.
+          if (!options.silent) toast.error(error.message);
+        }),
     [],
   );
+  const hasPending = documents.some((doc) => PENDING_STATUSES.includes(doc.status));
 
   useEffect(() => {
     load();
-    const timer = setInterval(load, 8000);
-    return () => clearInterval(timer);
   }, [load]);
+
+  // Poll only while something is still being ingested.
+  useEffect(() => {
+    if (!hasPending) return;
+    const timer = setInterval(() => load({ silent: true }), POLL_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [hasPending, load]);
 
   async function upload(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -77,16 +87,28 @@ export default function DocumentsPage() {
   async function saveMetadata(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!editing) return;
-    const values = Object.fromEntries(new FormData(event.currentTarget));
-    const payload = Object.fromEntries(
-      Object.entries(values).map(([key, value]) => [key, value || null]),
-    );
+    // Send only the fields that changed, so an untouched legal status is not re-stamped as
+    // verified and the document is not re-indexed for nothing.
+    const payload: Record<string, string | null> = {};
+    for (const [key, raw] of new FormData(event.currentTarget)) {
+      const value = String(raw).trim() || null;
+      const current = editing[key as keyof DocumentItem] ?? null;
+      if (value !== current) payload[key] = value;
+    }
+    if (!Object.keys(payload).length) {
+      setEditing(null);
+      return;
+    }
     try {
-      await api<DocumentItem>(`/documents/${editing.id}`, {
+      const updated = await api<DocumentItem>(`/documents/${editing.id}`, {
         method: "PATCH",
         body: JSON.stringify(payload),
       });
-      toast.success("Đã cập nhật metadata và lập chỉ mục lại văn bản.");
+      toast.success(
+        updated.status === "uploaded"
+          ? "Đã cập nhật metadata; văn bản đang được lập chỉ mục lại."
+          : "Đã cập nhật metadata.",
+      );
       setEditing(null);
       await load();
     } catch (error) {
@@ -102,6 +124,16 @@ export default function DocumentsPage() {
       await load();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Không thể xóa");
+    }
+  }
+
+  async function reprocess(id: string) {
+    try {
+      await api<DocumentItem>(`/documents/${id}/reprocess`, { method: "POST" });
+      toast.success("Đã đưa văn bản vào hàng xử lý lại.");
+      await load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Không thể xử lý lại");
     }
   }
 
@@ -121,7 +153,7 @@ export default function DocumentsPage() {
         title="Kho văn bản pháp lý"
         description="Quản lý số hiệu, lĩnh vực, hồ sơ, bảo mật và trạng thái hiệu lực. Trạng thái hiệu lực phải được chuyên viên xác minh từ nguồn chính thức."
       />
-      <section className="card p-5 mb-5 grid md:grid-cols-4 gap-3 items-end">
+      <section className="card p-5 mb-5 grid md:grid-cols-2 xl:grid-cols-5 gap-3 items-end">
         <label className="text-sm font-semibold">
           Trạng thái hiệu lực
           <select
@@ -129,12 +161,11 @@ export default function DocumentsPage() {
             value={uploadMeta.legal_status}
             onChange={(e) => setUploadMeta({ ...uploadMeta, legal_status: e.target.value })}
           >
-            <option value="unknown">Chưa xác minh</option>
-            <option value="draft">Dự thảo</option>
-            <option value="effective">Còn hiệu lực</option>
-            <option value="partially_effective">Hiệu lực một phần</option>
-            <option value="expired">Hết hiệu lực</option>
-            <option value="repealed">Đã bãi bỏ</option>
+            {Object.entries(legalStatusLabels).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
           </select>
         </label>
         <label className="text-sm font-semibold">
@@ -155,6 +186,20 @@ export default function DocumentsPage() {
             onChange={(e) => setUploadMeta({ ...uploadMeta, matter_reference: e.target.value })}
           />
         </label>
+        <label className="text-sm font-semibold">
+          Bảo mật
+          <select
+            className="field mt-2"
+            value={uploadMeta.confidentiality}
+            onChange={(e) => setUploadMeta({ ...uploadMeta, confidentiality: e.target.value })}
+          >
+            {Object.entries(confidentialityLabels).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="primary inline-flex justify-center gap-2 items-center h-[46px]">
           <UploadCloud size={18} />
           {uploading ? "Đang tải..." : "Chọn PDF/ảnh"}
@@ -170,7 +215,7 @@ export default function DocumentsPage() {
       <div className="card overflow-hidden">
         <div className="p-4 border-b flex items-center justify-between">
           <p className="text-sm text-[#68736c]">{documents.length} văn bản</p>
-          <button onClick={load} className="secondary flex items-center gap-2 text-sm">
+          <button onClick={() => load()} className="secondary flex items-center gap-2 text-sm">
             <RefreshCw size={15} /> Làm mới
           </button>
         </div>
@@ -205,9 +250,9 @@ export default function DocumentsPage() {
                   </td>
                   <td className="px-5 py-4">
                     <span
-                      className={`inline-flex px-2.5 py-1 rounded-full text-xs font-bold ${legalColors[doc.legal_status]}`}
+                      className={`inline-flex px-2.5 py-1 rounded-full text-xs font-bold ${legalStatusColors[doc.legal_status]}`}
                     >
-                      {legalLabels[doc.legal_status]}
+                      {legalStatusLabels[doc.legal_status]}
                     </span>
                     <p className="text-xs text-[#68736c] mt-2">
                       Hiệu lực: {doc.effective_date || "chưa rõ"}
@@ -226,7 +271,9 @@ export default function DocumentsPage() {
                     <p className="text-xs text-[#68736c] mt-1">
                       {doc.matter_reference || "Không thuộc hồ sơ riêng"}
                     </p>
-                    <p className="text-xs text-[#68736c]">{doc.confidentiality}</p>
+                    <p className="text-xs text-[#68736c]">
+                      {confidentialityLabel(doc.confidentiality)}
+                    </p>
                   </td>
                   <td className="px-5 py-4">
                     <StatusPill status={doc.status} />
@@ -240,15 +287,28 @@ export default function DocumentsPage() {
                   </td>
                   <td className="px-5 py-4">
                     <div className="flex justify-end gap-1">
+                      {doc.status === "failed" && (
+                        <button
+                          title="Xử lý lại"
+                          aria-label="Xử lý lại"
+                          onClick={() => reprocess(doc.id)}
+                          className="p-2 hover:bg-amber-50 text-amber-700 rounded-lg"
+                        >
+                          <RotateCcw size={17} />
+                        </button>
+                      )}
                       <button
                         title="Sửa metadata"
+                        aria-label="Sửa metadata"
+                        disabled={doc.status === "processing"}
                         onClick={() => setEditing(doc)}
-                        className="p-2 hover:bg-emerald-50 text-[#176b4d] rounded-lg"
+                        className="p-2 hover:bg-emerald-50 text-[#176b4d] rounded-lg disabled:opacity-40"
                       >
                         <Pencil size={17} />
                       </button>
                       <button
                         title="Tải file gốc"
+                        aria-label="Tải file gốc"
                         onClick={() => download(doc.id)}
                         className="p-2 hover:bg-gray-100 rounded-lg"
                       >
@@ -256,8 +316,10 @@ export default function DocumentsPage() {
                       </button>
                       <button
                         title="Xóa"
+                        aria-label="Xóa"
+                        disabled={PENDING_STATUSES.includes(doc.status)}
                         onClick={() => remove(doc.id)}
-                        className="p-2 hover:bg-red-50 text-red-700 rounded-lg"
+                        className="p-2 hover:bg-red-50 text-red-700 rounded-lg disabled:opacity-40"
                       >
                         <Trash2 size={17} />
                       </button>
@@ -285,20 +347,20 @@ export default function DocumentsPage() {
                 <p className="text-xs font-bold text-[#176b4d]">LEGAL METADATA</p>
                 <h2 className="text-2xl font-semibold mt-1">Xác minh văn bản</h2>
               </div>
-              <button type="button" onClick={() => setEditing(null)}>
+              <button type="button" aria-label="Đóng" onClick={() => setEditing(null)}>
                 <X />
               </button>
             </div>
             <div className="grid md:grid-cols-2 gap-4 mt-6">
               <label className="text-sm font-semibold md:col-span-2">
                 Tên văn bản
-                <input name="title" defaultValue={editing.title} className="field mt-2" />
+                <input name="title" defaultValue={editing.title ?? ""} className="field mt-2" />
               </label>
               <label className="text-sm font-semibold">
                 Số hiệu
                 <input
                   name="document_number"
-                  defaultValue={editing.document_number}
+                  defaultValue={editing.document_number ?? ""}
                   className="field mt-2"
                 />
               </label>
@@ -306,7 +368,7 @@ export default function DocumentsPage() {
                 Loại văn bản
                 <input
                   name="document_type"
-                  defaultValue={editing.document_type}
+                  defaultValue={editing.document_type ?? ""}
                   className="field mt-2"
                 />
               </label>
@@ -314,7 +376,7 @@ export default function DocumentsPage() {
                 Cơ quan ban hành
                 <input
                   name="issuing_authority"
-                  defaultValue={editing.issuing_authority}
+                  defaultValue={editing.issuing_authority ?? ""}
                   className="field mt-2"
                 />
               </label>
@@ -323,7 +385,7 @@ export default function DocumentsPage() {
                 <input
                   name="issued_date"
                   type="date"
-                  defaultValue={editing.issued_date}
+                  defaultValue={editing.issued_date ?? ""}
                   className="field mt-2"
                 />
               </label>
@@ -332,7 +394,7 @@ export default function DocumentsPage() {
                 <input
                   name="effective_date"
                   type="date"
-                  defaultValue={editing.effective_date}
+                  defaultValue={editing.effective_date ?? ""}
                   className="field mt-2"
                 />
               </label>
@@ -341,7 +403,7 @@ export default function DocumentsPage() {
                 <input
                   name="expiry_date"
                   type="date"
-                  defaultValue={editing.expiry_date}
+                  defaultValue={editing.expiry_date ?? ""}
                   className="field mt-2"
                 />
               </label>
@@ -352,7 +414,7 @@ export default function DocumentsPage() {
                   defaultValue={editing.legal_status}
                   className="field mt-2"
                 >
-                  {Object.entries(legalLabels).map(([value, label]) => (
+                  {Object.entries(legalStatusLabels).map(([value, label]) => (
                     <option key={value} value={value}>
                       {label}
                     </option>
@@ -363,7 +425,7 @@ export default function DocumentsPage() {
                 Lĩnh vực
                 <input
                   name="practice_area"
-                  defaultValue={editing.practice_area}
+                  defaultValue={editing.practice_area ?? ""}
                   className="field mt-2"
                 />
               </label>
@@ -371,7 +433,7 @@ export default function DocumentsPage() {
                 Mã hồ sơ/vụ việc
                 <input
                   name="matter_reference"
-                  defaultValue={editing.matter_reference}
+                  defaultValue={editing.matter_reference ?? ""}
                   className="field mt-2"
                 />
               </label>
@@ -390,10 +452,11 @@ export default function DocumentsPage() {
                   defaultValue={editing.confidentiality}
                   className="field mt-2"
                 >
-                  <option value="public">Công khai</option>
-                  <option value="internal">Nội bộ</option>
-                  <option value="confidential">Mật</option>
-                  <option value="privileged">Đặc quyền luật sư–khách hàng</option>
+                  {Object.entries(confidentialityLabels).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
                 </select>
               </label>
               <label className="text-sm font-semibold md:col-span-2">
@@ -401,7 +464,7 @@ export default function DocumentsPage() {
                 <input
                   name="source_url"
                   type="url"
-                  defaultValue={editing.source_url}
+                  defaultValue={editing.source_url ?? ""}
                   className="field mt-2"
                   placeholder="https://..."
                 />
@@ -411,7 +474,7 @@ export default function DocumentsPage() {
               <button type="button" onClick={() => setEditing(null)} className="secondary">
                 Hủy
               </button>
-              <button className="primary">Lưu và lập chỉ mục lại</button>
+              <button className="primary">Lưu metadata</button>
             </div>
           </form>
         </div>

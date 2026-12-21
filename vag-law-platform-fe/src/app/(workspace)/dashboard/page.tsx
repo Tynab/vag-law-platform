@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Boxes, FileCheck2, Files, MessageSquareText, Plus, ScanSearch } from "lucide-react";
 import { api } from "@/lib/api";
+import { legalStatusLabel } from "@/lib/labels";
 import type { DocumentItem, Stats } from "@/lib/types";
 import { PageHeading } from "@/components/page-heading";
 import { StatusPill } from "@/components/status-pill";
@@ -74,7 +75,8 @@ export default function DashboardPage() {
                       {doc.document_number || doc.title || doc.filename}
                     </p>
                     <p className="text-xs text-[#68736c]">
-                      {doc.legal_status} · {doc.page_count} trang · {doc.chunk_count} chunks
+                      {legalStatusLabel(doc.legal_status)} · {doc.page_count} trang ·{" "}
+                      {doc.chunk_count} chunks
                     </p>
                   </div>
                   <StatusPill status={doc.status} />

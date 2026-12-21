@@ -4,8 +4,11 @@ import { useEffect, useState } from "react";
 import {
   Activity as ActivityIcon,
   FileCheck2,
+  FilePen,
   FilePlus2,
+  FileWarning,
   LogIn,
+  RotateCcw,
   MessageSquareText,
   Trash2,
   UserPlus,
@@ -30,6 +33,21 @@ const meta: Record<string, { label: string; icon: typeof ActivityIcon; color: st
     label: "Lập chỉ mục hoàn tất",
     icon: FileCheck2,
     color: "bg-emerald-100 text-emerald-700",
+  },
+  "document.failed": {
+    label: "Lập chỉ mục thất bại",
+    icon: FileWarning,
+    color: "bg-red-100 text-red-700",
+  },
+  "document.metadata_updated": {
+    label: "Cập nhật metadata",
+    icon: FilePen,
+    color: "bg-teal-100 text-teal-700",
+  },
+  "document.reprocess_requested": {
+    label: "Yêu cầu xử lý lại",
+    icon: RotateCcw,
+    color: "bg-orange-100 text-orange-700",
   },
   "document.deleted": { label: "Xóa tài liệu", icon: Trash2, color: "bg-red-100 text-red-700" },
   "knowledge.queried": {

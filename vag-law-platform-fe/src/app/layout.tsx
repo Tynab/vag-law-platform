@@ -3,6 +3,7 @@ import { Toaster } from "sonner";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  icons: { icon: "/brand-mark.svg" },
   title: "Legal VAG",
   description: "Evidence-grounded legal research from scanned documents",
 };

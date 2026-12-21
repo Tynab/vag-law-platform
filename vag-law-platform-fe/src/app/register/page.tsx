@@ -2,28 +2,26 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { api, authStore } from "@/lib/api";
-import type { AuthResponse } from "@/lib/types";
+import { authStore, register } from "@/lib/api";
 
 export default function RegisterPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  useEffect(() => {
+    if (authStore.get()) router.replace("/dashboard");
+  }, [router]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setLoading(true);
     const form = new FormData(event.currentTarget);
     try {
-      const result = await api<AuthResponse>("/auth/register", {
-        method: "POST",
-        body: JSON.stringify({
-          full_name: form.get("name"),
-          email: form.get("email"),
-          password: form.get("password"),
-        }),
-      });
-      authStore.set(result.access_token);
+      await register(
+        String(form.get("name")),
+        String(form.get("email")),
+        String(form.get("password")),
+      );
       router.replace("/dashboard");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Không thể đăng ký");

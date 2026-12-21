@@ -1,10 +1,18 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
-import { ExternalLink, LoaderCircle, MessageSquareText, Send, Sparkles } from "lucide-react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
+import {
+  ExternalLink,
+  History,
+  LoaderCircle,
+  MessageSquareText,
+  Send,
+  Sparkles,
+} from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
-import type { DocumentItem, QueryResponse } from "@/lib/types";
+import { legalStatusLabel, localIsoDate } from "@/lib/labels";
+import type { DocumentItem, QueryHistoryItem, QueryResponse } from "@/lib/types";
 import { PageHeading } from "@/components/page-heading";
 
 export default function ChatPage() {
@@ -12,7 +20,8 @@ export default function ChatPage() {
   const [selected, setSelected] = useState<string[]>([]);
   const [result, setResult] = useState<QueryResponse | null>(null);
   const [loading, setLoading] = useState(false);
-  const [asOfDate, setAsOfDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [history, setHistory] = useState<QueryHistoryItem[]>([]);
+  const [asOfDate, setAsOfDate] = useState(() => localIsoDate());
   const [requireEffective, setRequireEffective] = useState(true);
   const [includeUnknown, setIncludeUnknown] = useState(true);
   const [matterReference, setMatterReference] = useState("");
@@ -21,6 +30,16 @@ export default function ChatPage() {
       .then((items) => setDocuments(items.filter((x) => x.status === "ready")))
       .catch(() => {});
   }, []);
+  const loadHistory = useCallback(
+    () =>
+      api<QueryHistoryItem[]>("/queries/history")
+        .then((items) => setHistory(items.slice(0, 10)))
+        .catch(() => {}),
+    [],
+  );
+  useEffect(() => {
+    loadHistory();
+  }, [loadHistory]);
   function toggle(id: string) {
     setSelected((values) =>
       values.includes(id) ? values.filter((x) => x !== id) : [...values, id],
@@ -39,7 +58,6 @@ export default function ChatPage() {
           body: JSON.stringify({
             question,
             document_ids: selected,
-            top_k: 8,
             as_of_date: asOfDate,
             require_effective: requireEffective,
             include_unknown_status: includeUnknown,
@@ -47,6 +65,7 @@ export default function ChatPage() {
           }),
         }),
       );
+      loadHistory();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Không thể truy vấn");
     } finally {
@@ -115,7 +134,7 @@ export default function ChatPage() {
                 <span className="text-sm font-medium break-all">
                   {doc.document_number || doc.filename}
                   <small className="block text-[#68736c] mt-1">
-                    {doc.legal_status} · {doc.page_count} trang
+                    {legalStatusLabel(doc.legal_status)} · {doc.page_count} trang
                   </small>
                 </span>
               </label>
@@ -201,7 +220,7 @@ export default function ChatPage() {
                 {result.sources.map((source, i) => (
                   <a
                     key={`${source.document_id}-${source.page_number}-${i}`}
-                    href={source.image_url}
+                    href={source.image_url ?? undefined}
                     target="_blank"
                     rel="noreferrer"
                     className="border border-[#dfe3dc] rounded-xl p-4 hover:border-[#176b4d]"
@@ -211,7 +230,8 @@ export default function ChatPage() {
                       <ExternalLink size={15} className="shrink-0" />
                     </div>
                     <p className="text-xs text-[#68736c] mt-2">
-                      {source.legal_status} · độ phù hợp {(source.score * 100).toFixed(1)}%
+                      {legalStatusLabel(source.legal_status)} · độ phù hợp{" "}
+                      {(source.score * 100).toFixed(1)}%
                     </p>
                   </a>
                 ))}
@@ -228,6 +248,33 @@ export default function ChatPage() {
               )}
               <p className="mt-6 text-xs text-[#68736c] border-t pt-4">{result.disclaimer}</p>
             </article>
+          )}
+          {history.length > 0 && (
+            <section className="card p-5 md:p-6">
+              <h2 className="font-semibold flex items-center gap-2">
+                <History size={18} className="text-[#176b4d]" /> Lịch sử nghiên cứu gần đây
+              </h2>
+              <div className="mt-4 divide-y divide-[#e5e7e2]">
+                {history.map((item) => (
+                  <details key={item.id} className="py-3 group">
+                    <summary className="cursor-pointer list-none flex justify-between gap-4">
+                      <span className="font-medium group-open:text-[#176b4d]">{item.question}</span>
+                      <span className="text-xs text-[#68736c] shrink-0">
+                        {new Date(item.created_at).toLocaleString("vi-VN")}
+                      </span>
+                    </summary>
+                    <p className="mt-3 text-sm whitespace-pre-wrap leading-6">{item.answer}</p>
+                    {item.sources.length > 0 && (
+                      <ul className="mt-3 space-y-1 text-xs text-[#68736c] list-disc pl-5">
+                        {item.sources.map((source, i) => (
+                          <li key={`${item.id}-${i}`}>{source.citation}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </details>
+                ))}
+              </div>
+            </section>
           )}
         </section>
       </div>

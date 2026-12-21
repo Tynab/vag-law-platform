@@ -14,24 +14,24 @@ export type DocumentItem = {
   status: "uploaded" | "processing" | "ready" | "failed";
   page_count: number;
   chunk_count: number;
-  error_message?: string;
+  error_message: string | null;
   created_at: string;
   updated_at: string;
-  title?: string;
-  document_number?: string;
-  document_type?: string;
-  issuing_authority?: string;
-  issued_date?: string;
-  effective_date?: string;
-  expiry_date?: string;
+  title: string | null;
+  document_number: string | null;
+  document_type: string | null;
+  issuing_authority: string | null;
+  issued_date: string | null;
+  effective_date: string | null;
+  expiry_date: string | null;
   legal_status: "unknown" | "draft" | "effective" | "partially_effective" | "expired" | "repealed";
-  legal_status_verified_at?: string;
-  legal_status_verified_by_id?: string;
+  legal_status_verified_at: string | null;
+  legal_status_verified_by_id: string | null;
   jurisdiction: string;
-  practice_area?: string;
-  matter_reference?: string;
+  practice_area: string | null;
+  matter_reference: string | null;
   confidentiality: "public" | "internal" | "confidential" | "privileged";
-  source_url?: string;
+  source_url: string | null;
 };
 export type QuerySource = {
   document_id: string;
@@ -39,13 +39,13 @@ export type QuerySource = {
   page_number: number;
   label: string;
   citation: string;
-  document_number?: string;
-  article?: string;
-  clause?: string;
-  point?: string;
+  document_number?: string | null;
+  article?: string | null;
+  clause?: string | null;
+  point?: string | null;
   legal_status: string;
   score: number;
-  image_url?: string;
+  image_url?: string | null;
 };
 export type QueryResponse = {
   id: string;
@@ -62,8 +62,17 @@ export type Activity = {
   id: string;
   action: string;
   resource_type: string;
-  resource_id?: string;
+  resource_id: string | null;
   details: Record<string, unknown>;
+  created_at: string;
+};
+export type QueryHistoryItem = {
+  id: string;
+  question: string;
+  answer: string;
+  sources: QuerySource[];
+  uncertainties: string[];
+  latency_ms: number;
   created_at: string;
 };
 export type Stats = {

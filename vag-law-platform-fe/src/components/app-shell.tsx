@@ -61,7 +61,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             onClick={() => setOpen(false)}
             className={clsx(
               "flex items-center gap-3 px-4 py-3 rounded-xl text-sm transition",
-              path === href
+              path === href || path.startsWith(`${href}/`)
                 ? "bg-white/12 text-white"
                 : "text-white/60 hover:text-white hover:bg-white/5",
             )}
@@ -93,19 +93,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden bg-black/40" onClick={() => setOpen(false)}>
           <aside
-            className="h-full w-72 bg-[#123c2e] text-white flex flex-col"
+            className="relative h-full w-72 bg-[#123c2e] text-white flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
+            <button
+              aria-label="Đóng menu"
+              onClick={() => setOpen(false)}
+              className="absolute top-6 right-5 text-white/70 hover:text-white"
+            >
+              <X size={20} />
+            </button>
             {sidebar}
           </aside>
         </div>
       )}
       <header className="lg:hidden h-16 px-5 flex items-center justify-between border-b bg-white">
-        <button onClick={() => setOpen(true)}>
+        <button aria-label="Mở menu" onClick={() => setOpen(true)}>
           <Menu />
         </button>
         <span className="font-bold">Legal VAG</span>
-        <button onClick={() => setOpen(false)}>{open && <X />}</button>
+        <span className="w-6" aria-hidden />
       </header>
       <main className="lg:ml-64 min-h-screen p-5 md:p-8 lg:p-10">{children}</main>
     </div>
