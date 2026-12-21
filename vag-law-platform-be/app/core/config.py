@@ -1,5 +1,6 @@
+import ssl
 from functools import lru_cache
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -27,9 +28,7 @@ class Settings(BaseSettings):
     postgres_database: str
     db_host: str
     db_port: int
-    db_ssl_mode: Literal["disable", "prefer", "require", "verify-ca", "verify-full"] = (
-        "prefer"
-    )
+    db_ssl_mode: Literal["disable", "prefer", "require", "verify-ca", "verify-full"] = "prefer"
     db_ssl_root_cert: str | None = None
     db_pool_size: int = Field(default=5, ge=1)
     db_max_overflow: int = Field(default=10, ge=0)
@@ -82,9 +81,7 @@ class Settings(BaseSettings):
 
     @property
     def database_dsn(self) -> str:
-        query = {} if self.db_ssl_mode == "disable" else {"ssl": self.db_ssl_mode}
-        if self.db_ssl_root_cert:
-            query["sslrootcert"] = self.db_ssl_root_cert
+        """Connection URL without TLS options; those go through ``database_connect_args``."""
         return URL.create(
             drivername="postgresql+asyncpg",
             username=self.db_user,
@@ -92,13 +89,26 @@ class Settings(BaseSettings):
             host=self.db_host,
             port=self.db_port,
             database=self.postgres_database,
-            query=query,
         ).render_as_string(hide_password=False)
+
+    @property
+    def database_connect_args(self) -> dict[str, Any]:
+        """asyncpg ``connect()`` keyword arguments for TLS.
+
+        asyncpg has no ``sslrootcert`` keyword, so a custom CA bundle is loaded into an
+        ``SSLContext``. Without a CA bundle the libpq-style mode string is passed through.
+        """
+        if not self.db_ssl_root_cert or self.db_ssl_mode in {"disable", "prefer"}:
+            return {"ssl": self.db_ssl_mode}
+        context = ssl.create_default_context(cafile=self.db_ssl_root_cert)
+        # libpq semantics: "require" with a root certificate behaves like "verify-ca".
+        context.check_hostname = self.db_ssl_mode == "verify-full"
+        return {"ssl": context}
 
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()  # type: ignore[call-arg]
+    return Settings()
 
 
 settings = get_settings()

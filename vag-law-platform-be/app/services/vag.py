@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from functools import lru_cache
 from io import BytesIO
+from typing import Any
 from uuid import UUID
 
 import pymupdf as fitz
@@ -554,7 +555,7 @@ async def answer_query(*, user_id: UUID, request: QueryRequest) -> QueryResponse
             )
         )
 
-    content: list[dict] = [
+    content: list[Any] = [
         {
             "type": "input_text",
             "text": (

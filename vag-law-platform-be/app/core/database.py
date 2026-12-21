@@ -16,6 +16,7 @@ class Base(DeclarativeBase):
 
 engine = create_async_engine(
     settings.database_dsn,
+    connect_args=settings.database_connect_args,
     echo=settings.debug,
     pool_pre_ping=True,
     pool_size=settings.db_pool_size,
