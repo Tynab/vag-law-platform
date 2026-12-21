@@ -51,7 +51,7 @@ jobs:
       - name: Migrations apply cleanly and match the models
         env:
           PGPASSWORD: test
-          SECRET_KEY: ci-secret-key-with-at-least-16-chars
+          SECRET_KEY: ci-secret-key-with-at-least-32-characters
           DB_USER: test
           DB_PASS: test
           POSTGRES_DATABASE: vag_migrations
@@ -85,4 +85,5 @@ jobs:
       - run: npm ci
       - run: npm run format:check
       - run: npm run lint
+      - run: npm test
       - run: npm run build

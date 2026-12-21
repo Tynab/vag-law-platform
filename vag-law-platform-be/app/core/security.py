@@ -29,9 +29,16 @@ def verify_password(password: str, hashed_password: str | None) -> bool:
     return password_hash.verify(password, hashed_password)
 
 
-def create_access_token(user_id: UUID) -> str:
-    expires_at = datetime.now(UTC) + timedelta(minutes=settings.access_token_expire_minutes)
-    payload = {"sub": str(user_id), "exp": expires_at, "type": "access"}
+def create_access_token(user_id: UUID, token_version: int = 0) -> str:
+    issued_at = datetime.now(UTC)
+    payload = {
+        "sub": str(user_id),
+        "iat": issued_at,
+        "exp": issued_at + timedelta(minutes=settings.access_token_expire_minutes),
+        "type": "access",
+        # Bumped on logout, which revokes every token issued before it.
+        "ver": token_version,
+    }
     return jwt.encode(payload, settings.secret_key, algorithm="HS256")
 
 
@@ -47,14 +54,20 @@ async def get_current_user(
         headers={"WWW-Authenticate": "Bearer"},
     )
     try:
-        payload = jwt.decode(token, settings.secret_key, algorithms=["HS256"])
-        if payload.get("type") != "access":
+        payload = jwt.decode(
+            token,
+            settings.secret_key,
+            algorithms=["HS256"],
+            options={"require": ["exp", "sub", "type", "ver"]},
+        )
+        if payload["type"] != "access":
             raise credentials_error
         user_id = UUID(payload["sub"])
-    except (InvalidTokenError, KeyError, ValueError):
+        token_version = int(payload["ver"])
+    except (InvalidTokenError, KeyError, TypeError, ValueError):
         raise credentials_error from None
 
     user = await db.get(User, user_id)
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or user.token_version != token_version:
         raise credentials_error
     return user

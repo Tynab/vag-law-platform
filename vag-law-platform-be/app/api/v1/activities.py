@@ -32,54 +32,33 @@ async def dashboard_stats(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> DashboardStats:
-    total_documents = await db.scalar(
-        select(func.count()).select_from(Document).where(Document.owner_id == current_user.id)
-    )
-    ready = await db.scalar(
-        select(func.count())
-        .select_from(Document)
-        .where(
-            Document.owner_id == current_user.id,
-            Document.status == DocumentStatus.READY,
+    def count_status(value: str):
+        return func.count().filter(Document.status == value)
+
+    documents = (
+        await db.execute(
+            select(
+                func.count(),
+                count_status(DocumentStatus.READY),
+                count_status(DocumentStatus.PROCESSING),
+                count_status(DocumentStatus.FAILED),
+                func.coalesce(func.sum(Document.page_count), 0),
+                func.coalesce(func.sum(Document.chunk_count), 0),
+            ).where(Document.owner_id == current_user.id)
         )
-    )
-    pages = await db.scalar(
-        select(func.coalesce(func.sum(Document.page_count), 0)).where(
-            Document.owner_id == current_user.id
-        )
-    )
-    chunks = await db.scalar(
-        select(func.coalesce(func.sum(Document.chunk_count), 0)).where(
-            Document.owner_id == current_user.id
-        )
-    )
-    processing = await db.scalar(
-        select(func.count())
-        .select_from(Document)
-        .where(
-            Document.owner_id == current_user.id,
-            Document.status == DocumentStatus.PROCESSING,
-        )
-    )
-    failed = await db.scalar(
-        select(func.count())
-        .select_from(Document)
-        .where(
-            Document.owner_id == current_user.id,
-            Document.status == DocumentStatus.FAILED,
-        )
-    )
+    ).one()
     queries = await db.scalar(
         select(func.count())
         .select_from(QueryHistory)
         .where(QueryHistory.user_id == current_user.id)
     )
+    total, ready, processing, failed, pages, chunks = documents
     return DashboardStats(
-        total_documents=total_documents or 0,
-        ready_documents=ready or 0,
-        processing_documents=processing or 0,
-        failed_documents=failed or 0,
-        total_pages=pages or 0,
-        total_chunks=chunks or 0,
+        total_documents=total,
+        ready_documents=ready,
+        processing_documents=processing,
+        failed_documents=failed,
+        total_pages=pages,
+        total_chunks=chunks,
         total_queries=queries or 0,
     )

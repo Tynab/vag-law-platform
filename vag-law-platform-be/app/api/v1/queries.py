@@ -10,7 +10,7 @@ from app.core.upstream import UPSTREAM_ERRORS
 from app.models.query import QueryHistory
 from app.models.user import User
 from app.schemas.query import QueryHistoryRead, QueryRequest, QueryResponse
-from app.services.vag import answer_query
+from app.services.vag import ModelOutputError, NoEvidenceError, answer_query
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/queries", tags=["VAG Queries"])
@@ -23,8 +23,14 @@ async def query_knowledge(
 ) -> QueryResponse:
     try:
         return await answer_query(user_id=current_user.id, request=payload)
-    except ValueError as exc:
+    except NoEvidenceError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ModelOutputError as exc:
+        logger.warning("Unusable model answer: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Mô hình AI không trả về câu trả lời hợp lệ, vui lòng thử lại.",
+        ) from exc
     except UPSTREAM_ERRORS as exc:
         logger.exception("Upstream failure while answering a query")
         raise HTTPException(

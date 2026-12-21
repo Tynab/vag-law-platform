@@ -5,13 +5,16 @@ export type User = {
   is_active: boolean;
   created_at: string;
 };
-export type AuthResponse = { access_token: string; token_type: string; user: User };
+/** The proxy keeps the access token in an httpOnly cookie and strips it from the body. */
+export type AuthResponse = { token_type: string; user: User };
 export type DocumentItem = {
   id: string;
   filename: string;
   content_type: string;
   size_bytes: number;
-  status: "uploaded" | "processing" | "ready" | "failed";
+  status: "uploaded" | "processing" | "ready" | "failed" | "deleting";
+  /** Pending but no progress for a while (worker restarted): can be reprocessed or deleted. */
+  stale: boolean;
   page_count: number;
   chunk_count: number;
   error_message: string | null;
@@ -45,6 +48,7 @@ export type QuerySource = {
   point?: string | null;
   legal_status: string;
   score: number;
+  semantic_score?: number | null;
   image_url?: string | null;
 };
 export type QueryResponse = {
@@ -72,6 +76,9 @@ export type QueryHistoryItem = {
   answer: string;
   sources: QuerySource[];
   uncertainties: string[];
+  key_points: string[];
+  legal_basis: string[];
+  disclaimer: string;
   latency_ms: number;
   created_at: string;
 };

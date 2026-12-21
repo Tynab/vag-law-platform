@@ -14,7 +14,8 @@ import {
   X,
 } from "lucide-react";
 import clsx from "clsx";
-import { api, authStore } from "@/lib/api";
+import { Dialog } from "@/components/dialog";
+import { currentUser, logout as endSession } from "@/lib/api";
 import type { User } from "@/lib/types";
 
 const navigation = [
@@ -30,17 +31,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [open, setOpen] = useState(false);
   useEffect(() => {
-    if (!authStore.get()) {
-      router.replace("/login");
-      return;
-    }
-    api<User>("/auth/me")
-      .then(setUser)
-      .catch(() => router.replace("/login"));
+    currentUser().then((me) => (me ? setUser(me) : router.replace("/login")));
   }, [router]);
-  function logout() {
-    authStore.clear();
-    router.replace("/login");
+  async function logout() {
+    try {
+      await endSession();
+    } finally {
+      router.replace("/login");
+    }
   }
   const sidebar = (
     <>
@@ -91,30 +89,42 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {sidebar}
       </aside>
       {open && (
-        <div className="fixed inset-0 z-40 lg:hidden bg-black/40" onClick={() => setOpen(false)}>
-          <aside
-            className="relative h-full w-72 bg-[#123c2e] text-white flex flex-col"
-            onClick={(e) => e.stopPropagation()}
+        <Dialog
+          labelledBy="mobile-menu-title"
+          onClose={() => setOpen(false)}
+          backdropClassName="fixed inset-0 z-40 lg:hidden bg-black/40"
+          className="relative h-full w-72 bg-[#123c2e] text-white flex flex-col"
+        >
+          <span id="mobile-menu-title" className="sr-only">
+            Menu điều hướng
+          </span>
+          <button
+            aria-label="Đóng menu"
+            onClick={() => setOpen(false)}
+            className="absolute top-6 right-5 text-white/70 hover:text-white"
           >
-            <button
-              aria-label="Đóng menu"
-              onClick={() => setOpen(false)}
-              className="absolute top-6 right-5 text-white/70 hover:text-white"
-            >
-              <X size={20} />
-            </button>
-            {sidebar}
-          </aside>
-        </div>
+            <X size={20} />
+          </button>
+          {sidebar}
+        </Dialog>
       )}
       <header className="lg:hidden h-16 px-5 flex items-center justify-between border-b bg-white">
-        <button aria-label="Mở menu" onClick={() => setOpen(true)}>
+        <button aria-label="Mở menu" aria-expanded={open} onClick={() => setOpen(true)}>
           <Menu />
         </button>
         <span className="font-bold">Legal VAG</span>
         <span className="w-6" aria-hidden />
       </header>
-      <main className="lg:ml-64 min-h-screen p-5 md:p-8 lg:p-10">{children}</main>
+      <main className="lg:ml-64 min-h-screen p-5 md:p-8 lg:p-10">
+        {/* Pages load their data on mount, so wait for the session check first. */}
+        {user ? (
+          children
+        ) : (
+          <p className="text-sm text-[#5f6a63]" role="status">
+            Đang tải...
+          </p>
+        )}
+      </main>
     </div>
   );
 }

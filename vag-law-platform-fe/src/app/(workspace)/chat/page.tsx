@@ -26,8 +26,8 @@ export default function ChatPage() {
   const [includeUnknown, setIncludeUnknown] = useState(true);
   const [matterReference, setMatterReference] = useState("");
   useEffect(() => {
-    api<DocumentItem[]>("/documents")
-      .then((items) => setDocuments(items.filter((x) => x.status === "ready")))
+    api<DocumentItem[]>("/documents?status=ready&limit=500")
+      .then(setDocuments)
       .catch(() => {});
   }, []);
   const loadHistory = useCallback(
@@ -118,7 +118,7 @@ export default function ChatPage() {
             />{" "}
             Cho phép văn bản chưa xác minh hiệu lực
           </label>
-          <p className="text-xs text-[#68736c] mt-5">Chọn văn bản cụ thể nếu cần thu hẹp thêm.</p>
+          <p className="text-xs text-[#5f6a63] mt-5">Chọn văn bản cụ thể nếu cần thu hẹp thêm.</p>
           <div className="mt-3 max-h-72 overflow-y-auto space-y-2">
             {documents.map((doc) => (
               <label
@@ -133,14 +133,14 @@ export default function ChatPage() {
                 />
                 <span className="text-sm font-medium break-all">
                   {doc.document_number || doc.filename}
-                  <small className="block text-[#68736c] mt-1">
+                  <small className="block text-[#5f6a63] mt-1">
                     {legalStatusLabel(doc.legal_status)} · {doc.page_count} trang
                   </small>
                 </span>
               </label>
             ))}
             {!documents.length && (
-              <p className="text-sm text-[#68736c] py-6">Chưa có văn bản sẵn sàng.</p>
+              <p className="text-sm text-[#5f6a63] py-6">Chưa có văn bản sẵn sàng.</p>
             )}
           </div>
         </aside>
@@ -158,7 +158,7 @@ export default function ChatPage() {
               placeholder="Ví dụ: Cơ quan nào có thẩm quyền thực hiện nội dung này và căn cứ ở trang nào?"
             />
             <div className="flex justify-between items-center mt-3">
-              <p className="text-xs text-[#68736c]">
+              <p className="text-xs text-[#5f6a63]">
                 {selected.length
                   ? `${selected.length} tài liệu được chọn`
                   : "Toàn bộ knowledge base"}
@@ -179,7 +179,7 @@ export default function ChatPage() {
               </div>
               <div>
                 <p className="font-semibold">Đang kiểm chứng căn cứ với ảnh trang gốc</p>
-                <p className="text-sm text-[#68736c]">
+                <p className="text-sm text-[#5f6a63]">
                   Legal scope → hybrid rerank → OpenAI Vision grounding
                 </p>
               </div>
@@ -190,9 +190,9 @@ export default function ChatPage() {
               <div className="flex justify-between gap-4">
                 <div>
                   <h2 className="text-xl font-semibold">Kết quả nghiên cứu</h2>
-                  <p className="text-xs text-[#68736c] mt-1">Mốc đánh giá: {result.as_of_date}</p>
+                  <p className="text-xs text-[#5f6a63] mt-1">Mốc đánh giá: {result.as_of_date}</p>
                 </div>
-                <span className="text-xs text-[#68736c]">{result.latency_ms} ms</span>
+                <span className="text-xs text-[#5f6a63]">{result.latency_ms} ms</span>
               </div>
               <p className="mt-5 whitespace-pre-wrap leading-7">{result.answer}</p>
               {result.legal_basis.length > 0 && (
@@ -229,9 +229,9 @@ export default function ChatPage() {
                       <span className="font-semibold text-sm">{source.citation}</span>
                       <ExternalLink size={15} className="shrink-0" />
                     </div>
-                    <p className="text-xs text-[#68736c] mt-2">
-                      {legalStatusLabel(source.legal_status)} · độ phù hợp{" "}
-                      {(source.score * 100).toFixed(1)}%
+                    <p className="text-xs text-[#5f6a63] mt-2">
+                      {legalStatusLabel(source.legal_status)} · độ tương đồng{" "}
+                      {((source.semantic_score ?? source.score) * 100).toFixed(1)}%
                     </p>
                   </a>
                 ))}
@@ -246,7 +246,7 @@ export default function ChatPage() {
                   ))}
                 </div>
               )}
-              <p className="mt-6 text-xs text-[#68736c] border-t pt-4">{result.disclaimer}</p>
+              <p className="mt-6 text-xs text-[#5f6a63] border-t pt-4">{result.disclaimer}</p>
             </article>
           )}
           {history.length > 0 && (
@@ -259,13 +259,20 @@ export default function ChatPage() {
                   <details key={item.id} className="py-3 group">
                     <summary className="cursor-pointer list-none flex justify-between gap-4">
                       <span className="font-medium group-open:text-[#176b4d]">{item.question}</span>
-                      <span className="text-xs text-[#68736c] shrink-0">
+                      <span className="text-xs text-[#5f6a63] shrink-0">
                         {new Date(item.created_at).toLocaleString("vi-VN")}
                       </span>
                     </summary>
                     <p className="mt-3 text-sm whitespace-pre-wrap leading-6">{item.answer}</p>
+                    {item.legal_basis.length > 0 && (
+                      <ol className="mt-3 space-y-1 text-sm list-decimal pl-5">
+                        {item.legal_basis.map((basis, i) => (
+                          <li key={`${item.id}-basis-${i}`}>{basis}</li>
+                        ))}
+                      </ol>
+                    )}
                     {item.sources.length > 0 && (
-                      <ul className="mt-3 space-y-1 text-xs text-[#68736c] list-disc pl-5">
+                      <ul className="mt-3 space-y-1 text-xs text-[#5f6a63] list-disc pl-5">
                         {item.sources.map((source, i) => (
                           <li key={`${item.id}-${i}`}>{source.citation}</li>
                         ))}

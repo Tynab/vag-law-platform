@@ -14,7 +14,7 @@ export function PageHeading({
       <div>
         <p className="text-xs font-bold tracking-[.18em] text-[#176b4d] uppercase">{eyebrow}</p>
         <h1 className="text-3xl md:text-4xl font-semibold tracking-tight mt-2">{title}</h1>
-        <p className="text-[#68736c] mt-2 max-w-2xl">{description}</p>
+        <p className="text-[#5f6a63] mt-2 max-w-2xl">{description}</p>
       </div>
       {action}
     </div>

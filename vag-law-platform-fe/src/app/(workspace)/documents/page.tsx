@@ -20,11 +20,29 @@ import {
   legalStatusLabels,
 } from "@/lib/labels";
 import type { DocumentItem } from "@/lib/types";
+import { Dialog } from "@/components/dialog";
 import { PageHeading } from "@/components/page-heading";
 import { StatusPill } from "@/components/status-pill";
 
 const PENDING_STATUSES: DocumentItem["status"][] = ["uploaded", "processing"];
 const POLL_INTERVAL_MS = 8000;
+const PAGE_SIZE = 100;
+// The API returns at most 500 documents per request.
+const MAX_PER_REQUEST = 500;
+
+async function fetchDocuments(limit: number): Promise<DocumentItem[]> {
+  const documents: DocumentItem[] = [];
+  for (let offset = 0; offset < limit; offset += MAX_PER_REQUEST) {
+    const size = Math.min(MAX_PER_REQUEST, limit - offset);
+    const page = await api<DocumentItem[]>(`/documents?limit=${size}&offset=${offset}`);
+    documents.push(...page);
+    if (page.length < size) break;
+  }
+  return documents;
+}
+
+const isPending = (doc: DocumentItem) => PENDING_STATUSES.includes(doc.status) && !doc.stale;
+const canReprocess = (doc: DocumentItem) => doc.status === "failed" || doc.stale;
 
 function formatBytes(value: number) {
   return value < 1024 * 1024
@@ -36,6 +54,10 @@ export default function DocumentsPage() {
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [uploading, setUploading] = useState(false);
   const [editing, setEditing] = useState<DocumentItem | null>(null);
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  // Ids with a request in flight, so actions cannot be sent twice.
+  const [busy, setBusy] = useState<Set<string>>(new Set());
+  const [saving, setSaving] = useState(false);
   const [uploadMeta, setUploadMeta] = useState({
     legal_status: "unknown",
     practice_area: "",
@@ -44,15 +66,29 @@ export default function DocumentsPage() {
   });
   const load = useCallback(
     (options: { silent?: boolean } = {}) =>
-      api<DocumentItem[]>("/documents")
+      fetchDocuments(limit)
         .then(setDocuments)
         .catch((error) => {
           // Background polling should not stack up a toast every few seconds.
           if (!options.silent) toast.error(error.message);
         }),
-    [],
+    [limit],
   );
-  const hasPending = documents.some((doc) => PENDING_STATUSES.includes(doc.status));
+  const hasPending = documents.some(isPending);
+
+  async function withBusy(id: string, action: () => Promise<void>) {
+    if (busy.has(id)) return;
+    setBusy((current) => new Set(current).add(id));
+    try {
+      await action();
+    } finally {
+      setBusy((current) => {
+        const next = new Set(current);
+        next.delete(id);
+        return next;
+      });
+    }
+  }
 
   useEffect(() => {
     load();
@@ -99,42 +135,46 @@ export default function DocumentsPage() {
       setEditing(null);
       return;
     }
+    if (saving) return;
+    setSaving(true);
     try {
-      const updated = await api<DocumentItem>(`/documents/${editing.id}`, {
+      await api<DocumentItem>(`/documents/${editing.id}`, {
         method: "PATCH",
         body: JSON.stringify(payload),
       });
-      toast.success(
-        updated.status === "uploaded"
-          ? "Đã cập nhật metadata; văn bản đang được lập chỉ mục lại."
-          : "Đã cập nhật metadata.",
-      );
+      toast.success("Đã cập nhật metadata.");
       setEditing(null);
       await load();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Không thể cập nhật");
+    } finally {
+      setSaving(false);
     }
   }
 
   async function remove(id: string) {
     if (!confirm("Xóa raw file trên S3, vectors Pinecone và metadata pháp lý?")) return;
-    try {
-      await api(`/documents/${id}`, { method: "DELETE" });
-      toast.success("Đã xóa văn bản.");
+    await withBusy(id, async () => {
+      try {
+        await api(`/documents/${id}`, { method: "DELETE" });
+        toast.success("Đã xóa văn bản.");
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Không thể xóa");
+      }
       await load();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Không thể xóa");
-    }
+    });
   }
 
   async function reprocess(id: string) {
-    try {
-      await api<DocumentItem>(`/documents/${id}/reprocess`, { method: "POST" });
-      toast.success("Đã đưa văn bản vào hàng xử lý lại.");
-      await load();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Không thể xử lý lại");
-    }
+    await withBusy(id, async () => {
+      try {
+        await api<DocumentItem>(`/documents/${id}/reprocess`, { method: "POST" });
+        toast.success("Đã đưa văn bản vào hàng xử lý lại.");
+        await load();
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Không thể xử lý lại");
+      }
+    });
   }
 
   async function download(id: string) {
@@ -200,7 +240,7 @@ export default function DocumentsPage() {
             ))}
           </select>
         </label>
-        <label className="primary inline-flex justify-center gap-2 items-center h-[46px]">
+        <label className="primary inline-flex justify-center gap-2 items-center h-[46px] cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#176b4d]">
           <UploadCloud size={18} />
           {uploading ? "Đang tải..." : "Chọn PDF/ảnh"}
           <input
@@ -208,20 +248,24 @@ export default function DocumentsPage() {
             accept="application/pdf,image/png,image/jpeg,image/webp"
             onChange={upload}
             disabled={uploading}
-            hidden
+            className="sr-only"
           />
         </label>
+        <p className="text-xs text-[#5f6a63] md:col-span-2 xl:col-span-5">
+          Ảnh từng trang được gửi tới OpenAI để trích xuất nội dung. Cân nhắc trước khi tải văn bản
+          mật hoặc thuộc đặc quyền luật sư–khách hàng.
+        </p>
       </section>
       <div className="card overflow-hidden">
         <div className="p-4 border-b flex items-center justify-between">
-          <p className="text-sm text-[#68736c]">{documents.length} văn bản</p>
+          <p className="text-sm text-[#5f6a63]">{documents.length} văn bản</p>
           <button onClick={() => load()} className="secondary flex items-center gap-2 text-sm">
             <RefreshCw size={15} /> Làm mới
           </button>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="text-left text-[#68736c] bg-[#f3f4f0]">
+            <thead className="text-left text-[#5f6a63] bg-[#f3f4f0]">
               <tr>
                 <th className="px-5 py-3">Văn bản</th>
                 <th className="px-5 py-3">Hiệu lực</th>
@@ -241,7 +285,7 @@ export default function DocumentsPage() {
                         <p className="text-xs text-[#176b4d] font-bold mt-1">
                           {doc.document_number || "Chưa nhận diện số hiệu"}
                         </p>
-                        <p className="text-xs text-[#68736c] mt-1">
+                        <p className="text-xs text-[#5f6a63] mt-1">
                           {doc.document_type || "Chưa phân loại"} ·{" "}
                           {doc.issuing_authority || "Chưa rõ cơ quan ban hành"}
                         </p>
@@ -254,13 +298,13 @@ export default function DocumentsPage() {
                     >
                       {legalStatusLabels[doc.legal_status]}
                     </span>
-                    <p className="text-xs text-[#68736c] mt-2">
+                    <p className="text-xs text-[#5f6a63] mt-2">
                       Hiệu lực: {doc.effective_date || "chưa rõ"}
                     </p>
-                    <p className="text-xs text-[#68736c]">
+                    <p className="text-xs text-[#5f6a63]">
                       Hết hiệu lực: {doc.expiry_date || "chưa rõ"}
                     </p>
-                    <p className="text-[11px] text-[#68736c] mt-1">
+                    <p className="text-[11px] text-[#5f6a63] mt-1">
                       {doc.legal_status_verified_at
                         ? `Xác minh ${new Date(doc.legal_status_verified_at).toLocaleDateString("vi-VN")}`
                         : "Chưa có người xác minh"}
@@ -268,16 +312,16 @@ export default function DocumentsPage() {
                   </td>
                   <td className="px-5 py-4">
                     <p>{doc.practice_area || "Chưa gán lĩnh vực"}</p>
-                    <p className="text-xs text-[#68736c] mt-1">
+                    <p className="text-xs text-[#5f6a63] mt-1">
                       {doc.matter_reference || "Không thuộc hồ sơ riêng"}
                     </p>
-                    <p className="text-xs text-[#68736c]">
+                    <p className="text-xs text-[#5f6a63]">
                       {confidentialityLabel(doc.confidentiality)}
                     </p>
                   </td>
                   <td className="px-5 py-4">
-                    <StatusPill status={doc.status} />
-                    <p className="text-xs text-[#68736c] mt-2">
+                    <StatusPill status={doc.status} stale={doc.stale} />
+                    <p className="text-xs text-[#5f6a63] mt-2">
                       {doc.page_count} trang · {doc.chunk_count} chunks ·{" "}
                       {formatBytes(doc.size_bytes)}
                     </p>
@@ -287,12 +331,13 @@ export default function DocumentsPage() {
                   </td>
                   <td className="px-5 py-4">
                     <div className="flex justify-end gap-1">
-                      {doc.status === "failed" && (
+                      {canReprocess(doc) && (
                         <button
                           title="Xử lý lại"
                           aria-label="Xử lý lại"
+                          disabled={busy.has(doc.id)}
                           onClick={() => reprocess(doc.id)}
-                          className="p-2 hover:bg-amber-50 text-amber-700 rounded-lg"
+                          className="p-2 hover:bg-amber-50 text-amber-700 rounded-lg disabled:opacity-40"
                         >
                           <RotateCcw size={17} />
                         </button>
@@ -300,7 +345,7 @@ export default function DocumentsPage() {
                       <button
                         title="Sửa metadata"
                         aria-label="Sửa metadata"
-                        disabled={doc.status === "processing"}
+                        disabled={doc.status === "processing" || doc.status === "deleting"}
                         onClick={() => setEditing(doc)}
                         className="p-2 hover:bg-emerald-50 text-[#176b4d] rounded-lg disabled:opacity-40"
                       >
@@ -317,7 +362,7 @@ export default function DocumentsPage() {
                       <button
                         title="Xóa"
                         aria-label="Xóa"
-                        disabled={PENDING_STATUSES.includes(doc.status)}
+                        disabled={isPending(doc) || busy.has(doc.id)}
                         onClick={() => remove(doc.id)}
                         className="p-2 hover:bg-red-50 text-red-700 rounded-lg disabled:opacity-40"
                       >
@@ -330,22 +375,32 @@ export default function DocumentsPage() {
             </tbody>
           </table>
           {!documents.length && (
-            <p className="text-center text-[#68736c] p-12">
+            <p className="text-center text-[#5f6a63] p-12">
               Tải văn bản đầu tiên để xây legal knowledge base.
             </p>
+          )}
+          {documents.length >= limit && (
+            <div className="p-4 border-t text-center">
+              <button onClick={() => setLimit(limit + PAGE_SIZE)} className="secondary text-sm">
+                Xem thêm văn bản
+              </button>
+            </div>
           )}
         </div>
       </div>
       {editing && (
-        <div className="fixed inset-0 z-50 bg-black/45 grid place-items-center p-4">
-          <form
-            onSubmit={saveMetadata}
-            className="card bg-white w-full max-w-3xl max-h-[90vh] overflow-y-auto p-6"
-          >
+        <Dialog
+          labelledBy="metadata-dialog-title"
+          onClose={() => setEditing(null)}
+          className="card bg-white w-full max-w-3xl max-h-[90vh] overflow-y-auto"
+        >
+          <form onSubmit={saveMetadata} className="p-6">
             <div className="flex justify-between">
               <div>
                 <p className="text-xs font-bold text-[#176b4d]">LEGAL METADATA</p>
-                <h2 className="text-2xl font-semibold mt-1">Xác minh văn bản</h2>
+                <h2 id="metadata-dialog-title" className="text-2xl font-semibold mt-1">
+                  Xác minh văn bản
+                </h2>
               </div>
               <button type="button" aria-label="Đóng" onClick={() => setEditing(null)}>
                 <X />
@@ -474,10 +529,12 @@ export default function DocumentsPage() {
               <button type="button" onClick={() => setEditing(null)} className="secondary">
                 Hủy
               </button>
-              <button className="primary">Lưu metadata</button>
+              <button className="primary" disabled={saving}>
+                {saving ? "Đang lưu..." : "Lưu metadata"}
+              </button>
             </div>
           </form>
-        </div>
+        </Dialog>
       )}
     </>
   );

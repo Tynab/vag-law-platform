@@ -8,6 +8,7 @@ import {
   FilePlus2,
   FileWarning,
   LogIn,
+  LogOut,
   RotateCcw,
   MessageSquareText,
   Trash2,
@@ -24,6 +25,7 @@ const meta: Record<string, { label: string; icon: typeof ActivityIcon; color: st
     color: "bg-violet-100 text-violet-700",
   },
   "user.logged_in": { label: "Đăng nhập", icon: LogIn, color: "bg-blue-100 text-blue-700" },
+  "user.logged_out": { label: "Đăng xuất", icon: LogOut, color: "bg-slate-100 text-slate-700" },
   "document.uploaded": {
     label: "Tải tài liệu",
     icon: FilePlus2,
@@ -88,7 +90,7 @@ export default function ActivityPage() {
                 </span>
                 <div className="pt-1">
                   <p className="font-semibold">{view.label}</p>
-                  <p className="text-sm text-[#68736c] mt-1">
+                  <p className="text-sm text-[#5f6a63] mt-1">
                     {typeof item.details.filename === "string"
                       ? item.details.filename
                       : item.resource_type}{" "}
@@ -98,7 +100,7 @@ export default function ActivityPage() {
               </div>
             );
           })}
-          {!items.length && <p className="text-center text-[#68736c] py-12">Chưa có hoạt động.</p>}
+          {!items.length && <p className="text-center text-[#5f6a63] py-12">Chưa có hoạt động.</p>}
         </div>
       </div>
     </>

@@ -1,8 +1,8 @@
 import uuid
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import BigInteger, Date, DateTime, ForeignKey, Integer, String, Text
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import BigInteger, Date, DateTime, ForeignKey, Integer, String, Text, text
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -14,6 +14,12 @@ class DocumentStatus:
     PROCESSING = "processing"
     READY = "ready"
     FAILED = "failed"
+    # Set before the S3 objects and vectors are removed, so a failed delete can be retried.
+    DELETING = "deleting"
+
+
+# Statuses whose background work has not finished yet.
+PENDING_STATUSES = frozenset({DocumentStatus.UPLOADED, DocumentStatus.PROCESSING})
 
 
 class LegalStatus:
@@ -78,5 +84,37 @@ class Document(TimestampMixin, Base):
         index=True,
     )
     source_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    # Metadata fields a person has set; extraction never overwrites them.
+    manual_metadata_fields: Mapped[list[str]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb"), nullable=False
+    )
 
     owner = relationship("User", back_populates="documents", foreign_keys=[owner_id])
+    chunks = relationship(
+        "DocumentChunk",
+        back_populates="document",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+    def is_stale(self, stale_after: timedelta) -> bool:
+        """True when ingestion stopped reporting progress (e.g. the worker was restarted)."""
+        if self.status not in PENDING_STATUSES or self.updated_at is None:
+            return False
+        return datetime.now(UTC) - self.updated_at > stale_after
+
+
+class DocumentChunk(Base):
+    """Text of each indexed chunk, kept here rather than in the vector store's metadata."""
+
+    __tablename__ = "document_chunks"
+
+    # Same id as the vector: "<document_id>:p<page>:s<section>:c<part>".
+    id: Mapped[str] = mapped_column(String(255), primary_key=True)
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    page_number: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text)
+
+    document = relationship("Document", back_populates="chunks")
