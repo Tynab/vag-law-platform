@@ -3,15 +3,19 @@ from functools import cached_property
 from uuid import UUID
 
 from pinecone import Pinecone
+from pinecone.exceptions import NotFoundException
 
 from app.core.config import settings
+from app.core.upstream import ProviderNotConfiguredError
 
 
 class PineconeStore:
     @cached_property
     def index(self):
         if not settings.pinecone_api_key or not settings.pinecone_index_host:
-            raise RuntimeError("PINECONE_API_KEY và PINECONE_INDEX_HOST chưa được cấu hình.")
+            raise ProviderNotConfiguredError(
+                "PINECONE_API_KEY và PINECONE_INDEX_HOST chưa được cấu hình."
+            )
         client = Pinecone(api_key=settings.pinecone_api_key)
         return client.Index(host=settings.pinecone_index_host)
 
@@ -67,10 +71,14 @@ class PineconeStore:
         ]
 
     def delete_document(self, *, user_id: UUID, document_id: UUID) -> None:
-        self.index.delete(
-            namespace=self.namespace(user_id),
-            filter={"document_id": {"$eq": str(document_id)}},
-        )
+        try:
+            self.index.delete(
+                namespace=self.namespace(user_id),
+                filter={"document_id": {"$eq": str(document_id)}},
+            )
+        except NotFoundException:
+            # The namespace does not exist yet (nothing was ever indexed): nothing to delete.
+            return
 
 
 pinecone_store = PineconeStore()

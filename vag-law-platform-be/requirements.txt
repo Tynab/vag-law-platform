@@ -6,7 +6,6 @@ alembic==1.19.1
 pydantic-settings==2.15.0
 email-validator==2.3.0
 python-multipart==0.0.32
-orjson==3.12.0
 openai==3.6.0
 pinecone==9.1.0
 boto3==1.43.85

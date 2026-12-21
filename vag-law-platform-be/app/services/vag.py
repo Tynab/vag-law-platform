@@ -18,6 +18,7 @@ from sqlalchemy import or_, select
 
 from app.core.config import settings
 from app.core.database import AsyncSessionFactory
+from app.core.upstream import ProviderNotConfiguredError
 from app.models.document import Document, DocumentStatus, LegalStatus
 from app.models.query import QueryHistory
 from app.schemas.query import QueryRequest, QueryResponse, QuerySource
@@ -29,7 +30,7 @@ from app.services.s3 import s3_storage
 @lru_cache
 def get_openai_client() -> AsyncOpenAI:
     if not settings.openai_api_key:
-        raise RuntimeError("OPENAI_API_KEY chưa được cấu hình.")
+        raise ProviderNotConfiguredError("OPENAI_API_KEY chưa được cấu hình.")
     return AsyncOpenAI(api_key=settings.openai_api_key)
 
 
