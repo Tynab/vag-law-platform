@@ -4,6 +4,11 @@ import boto3
 from botocore.config import Config
 
 from app.core.config import settings
+from app.core.upstream import StorageError
+
+
+class S3DeleteError(StorageError):
+    """Some objects could not be deleted; the caller should retry."""
 
 
 class S3Storage:
@@ -54,10 +59,17 @@ class S3Storage:
         for page in paginator.paginate(Bucket=self.bucket, Prefix=prefix):
             objects = [{"Key": item["Key"]} for item in page.get("Contents", [])]
             if objects:
-                self.client.delete_objects(
+                response = self.client.delete_objects(
                     Bucket=self.bucket,
                     Delete={"Objects": objects, "Quiet": True},
                 )
+                # delete_objects reports per-key failures in the body, not as an exception.
+                errors = response.get("Errors") or []
+                if errors:
+                    raise S3DeleteError(
+                        f"{len(errors)} objects under {prefix} could not be deleted: "
+                        f"{errors[0].get('Code')}"
+                    )
 
 
 s3_storage = S3Storage()

@@ -1,4 +1,5 @@
 import ssl
+from datetime import timedelta
 from functools import lru_cache
 from typing import Any, Literal
 
@@ -45,7 +46,6 @@ class Settings(BaseSettings):
 
     pinecone_api_key: str
     pinecone_index_host: str
-    pinecone_index_name: str = "vag-knowledge"
 
     # Leave both credentials unset on ECS so boto3 uses the task IAM role.
     aws_access_key_id: str | None = None
@@ -58,7 +58,17 @@ class Settings(BaseSettings):
     s3_presigned_url_expire_seconds: int = 3600
 
     max_upload_size_mb: int = 50
+    # Limits per upload, so one file cannot trigger unbounded model calls or memory use.
+    max_document_pages: int = Field(default=300, ge=1)
+    max_pending_documents_per_user: int = Field(default=10, ge=1)
     vag_render_dpi: int = 160
+    # Longest side of a rendered page image; huge pages are scaled down to this.
+    vag_max_page_pixels: int = Field(default=3000, ge=500)
+    # Pages processed in parallel per document, and documents processed in parallel per worker.
+    vag_page_concurrency: int = Field(default=4, ge=1)
+    vag_max_concurrent_documents: int = Field(default=2, ge=1)
+    # A pending document with no progress for this long can be reprocessed or deleted.
+    vag_stale_after_minutes: int = Field(default=15, ge=1)
     vag_top_k: int = 8
     vag_max_source_images: int = 4
     vag_chunk_size_chars: int = 5000
@@ -77,6 +87,10 @@ class Settings(BaseSettings):
     @property
     def max_upload_size_bytes(self) -> int:
         return self.max_upload_size_mb * 1024 * 1024
+
+    @property
+    def stale_after(self) -> timedelta:
+        return timedelta(minutes=self.vag_stale_after_minutes)
 
     @property
     def allowed_cors_origins(self) -> list[str]:

@@ -116,3 +116,16 @@ def test_database_tls_connect_args() -> None:
     assert verify_ca["ssl"].check_hostname is False
     verify_full = Settings(db_ssl_mode="verify-full", db_ssl_root_cert=cafile)
     assert verify_full.database_connect_args["ssl"].check_hostname is True
+
+
+def test_phone_photos_are_rotated_upright() -> None:
+    from app.services.vag import render_page
+
+    image = Image.new("RGB", (200, 100), "white")
+    exif = image.getexif()
+    exif[0x0112] = 6  # Orientation: rotate 90° clockwise to display.
+    buffer = BytesIO()
+    image.save(buffer, "JPEG", exif=exif)
+    page = render_page(buffer.getvalue(), "image/jpeg", 0)
+    with Image.open(BytesIO(page.image_bytes)) as rendered:
+        assert rendered.size == (100, 200)

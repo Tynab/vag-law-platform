@@ -25,7 +25,10 @@ class QuerySource(BaseModel):
     clause: str | None = None
     point: str | None = None
     legal_status: str = "unknown"
+    # Ranking score (semantic similarity plus boosts for matching numbers/articles), capped at 1.
     score: float
+    # Raw vector similarity, before the legal-reference boosts.
+    semantic_score: float | None = None
     image_url: str | None = None
 
 
@@ -49,5 +52,8 @@ class QueryHistoryRead(BaseModel):
     answer: str
     sources: list
     uncertainties: list
+    key_points: list
+    legal_basis: list
+    disclaimer: str
     latency_ms: int
     created_at: datetime

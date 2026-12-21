@@ -1,12 +1,15 @@
+import logging
 from collections.abc import Sequence
 from functools import cached_property
 from uuid import UUID
 
 from pinecone import Pinecone
-from pinecone.exceptions import NotFoundException
+from pinecone.exceptions import NotFoundException, PineconeApiException
 
 from app.core.config import settings
 from app.core.upstream import ProviderNotConfiguredError
+
+logger = logging.getLogger(__name__)
 
 
 class PineconeStore:
@@ -71,13 +74,32 @@ class PineconeStore:
         ]
 
     def delete_document(self, *, user_id: UUID, document_id: UUID) -> None:
+        """Delete every vector of a document.
+
+        Vector ids start with "<document_id>:", so listing by prefix works on serverless
+        indexes, which do not support deleting by metadata filter. Pod-based indexes, which
+        do not support listing, fall back to a filtered delete.
+        """
+        namespace = self.namespace(user_id)
+        try:
+            for page in self.index.list(prefix=f"{document_id}:", namespace=namespace):
+                ids = [vector.id for vector in page.vectors or []]
+                if ids:
+                    self.index.delete(ids=ids, namespace=namespace)
+            return
+        except NotFoundException:
+            # The namespace does not exist yet (nothing was ever indexed): nothing to delete.
+            return
+        except PineconeApiException as exc:
+            if exc.status_code not in {400, 405, 501}:
+                raise
+            logger.info("Index does not support listing ids; deleting by metadata filter")
         try:
             self.index.delete(
-                namespace=self.namespace(user_id),
+                namespace=namespace,
                 filter={"document_id": {"$eq": str(document_id)}},
             )
         except NotFoundException:
-            # The namespace does not exist yet (nothing was ever indexed): nothing to delete.
             return
 
 

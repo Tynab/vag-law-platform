@@ -32,6 +32,8 @@ class DocumentRead(BaseModel):
     source_url: str | None
     created_at: datetime
     updated_at: datetime
+    # Pending with no progress for VAG_STALE_AFTER_MINUTES: may be reprocessed or deleted.
+    stale: bool = False
 
 
 class DocumentDownload(BaseModel):
