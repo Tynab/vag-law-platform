@@ -34,7 +34,7 @@ export default function RegisterPage() {
       <div className="card w-full max-w-lg p-8 md:p-10">
         <p className="text-sm font-bold text-[#176b4d]">LEGAL VAG</p>
         <h1 className="text-3xl font-semibold mt-2">Tạo legal workspace</h1>
-        <p className="text-[#68736c] mt-2">
+        <p className="text-[#5f6a63] mt-2">
           Văn bản, hồ sơ và vectors được tách biệt theo từng tài khoản.
         </p>
         <form onSubmit={submit} className="mt-8 space-y-4">
@@ -54,7 +54,7 @@ export default function RegisterPage() {
             {loading ? "Đang tạo..." : "Tạo tài khoản"}
           </button>
         </form>
-        <p className="text-sm text-center text-[#68736c] mt-6">
+        <p className="text-sm text-center text-[#5f6a63] mt-6">
           Đã có tài khoản?{" "}
           <Link href="/login" className="font-bold text-[#176b4d]">
             Đăng nhập

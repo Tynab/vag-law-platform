@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isHttpsRequest, tokenMaxAge } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -27,26 +28,12 @@ const HOP_BY_HOP_HEADERS = new Set([
 
 type RouteContext = { params: Promise<{ path: string[] }> };
 
-/** Seconds until the JWT's `exp`, used as the cookie lifetime. */
-function tokenMaxAge(token: string): number | undefined {
-  try {
-    const payload = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"));
-    const seconds = Math.floor(Number(payload.exp) - Date.now() / 1000);
-    return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Mark the cookie Secure when the browser reached us over HTTPS (directly or via a proxy). */
-function isHttps(request: NextRequest): boolean {
-  if (process.env.SESSION_COOKIE_SECURE) return process.env.SESSION_COOKIE_SECURE === "true";
-  const forwarded = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
-  return (forwarded ?? request.nextUrl.protocol.replace(":", "")) === "https";
-}
-
 function withSessionCookie(response: NextResponse, request: NextRequest, token: string | null) {
-  const secure = isHttps(request);
+  const secure = isHttpsRequest(
+    request.headers.get("x-forwarded-proto"),
+    request.nextUrl.protocol,
+    process.env.SESSION_COOKIE_SECURE,
+  );
   if (token) {
     response.cookies.set(SESSION_COOKIE, token, {
       httpOnly: true,

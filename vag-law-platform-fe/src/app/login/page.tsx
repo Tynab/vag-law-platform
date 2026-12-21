@@ -51,7 +51,7 @@ export default function LoginPage() {
         <div className="w-full max-w-md">
           <p className="text-sm font-bold text-[#176b4d]">CHÀO MỪNG TRỞ LẠI</p>
           <h2 className="text-3xl font-semibold mt-2">Đăng nhập workspace</h2>
-          <p className="text-[#68736c] mt-2">Quản lý và truy vấn kho tri thức trực quan.</p>
+          <p className="text-[#5f6a63] mt-2">Quản lý và truy vấn kho tri thức trực quan.</p>
           <form onSubmit={submit} className="mt-8 space-y-4">
             <label className="block text-sm font-semibold">
               Email
@@ -77,7 +77,7 @@ export default function LoginPage() {
               {loading ? "Đang đăng nhập..." : "Đăng nhập"}
             </button>
           </form>
-          <p className="text-sm text-[#68736c] mt-6 text-center">
+          <p className="text-sm text-[#5f6a63] mt-6 text-center">
             Chưa có tài khoản?{" "}
             <Link href="/register" className="font-bold text-[#176b4d]">
               Tạo tài khoản

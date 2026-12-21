@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import clsx from "clsx";
+import { Dialog } from "@/components/dialog";
 import { currentUser, logout as endSession } from "@/lib/api";
 import type { User } from "@/lib/types";
 
@@ -88,24 +89,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {sidebar}
       </aside>
       {open && (
-        <div className="fixed inset-0 z-40 lg:hidden bg-black/40" onClick={() => setOpen(false)}>
-          <aside
-            className="relative h-full w-72 bg-[#123c2e] text-white flex flex-col"
-            onClick={(e) => e.stopPropagation()}
+        <Dialog
+          labelledBy="mobile-menu-title"
+          onClose={() => setOpen(false)}
+          backdropClassName="fixed inset-0 z-40 lg:hidden bg-black/40"
+          className="relative h-full w-72 bg-[#123c2e] text-white flex flex-col"
+        >
+          <span id="mobile-menu-title" className="sr-only">
+            Menu điều hướng
+          </span>
+          <button
+            aria-label="Đóng menu"
+            onClick={() => setOpen(false)}
+            className="absolute top-6 right-5 text-white/70 hover:text-white"
           >
-            <button
-              aria-label="Đóng menu"
-              onClick={() => setOpen(false)}
-              className="absolute top-6 right-5 text-white/70 hover:text-white"
-            >
-              <X size={20} />
-            </button>
-            {sidebar}
-          </aside>
-        </div>
+            <X size={20} />
+          </button>
+          {sidebar}
+        </Dialog>
       )}
       <header className="lg:hidden h-16 px-5 flex items-center justify-between border-b bg-white">
-        <button aria-label="Mở menu" onClick={() => setOpen(true)}>
+        <button aria-label="Mở menu" aria-expanded={open} onClick={() => setOpen(true)}>
           <Menu />
         </button>
         <span className="font-bold">Legal VAG</span>

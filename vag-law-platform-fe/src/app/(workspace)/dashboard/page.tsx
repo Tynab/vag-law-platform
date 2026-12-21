@@ -13,10 +13,10 @@ export default function DashboardPage() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   useEffect(() => {
-    Promise.all([api<Stats>("/activities/stats"), api<DocumentItem[]>("/documents")])
+    Promise.all([api<Stats>("/activities/stats"), api<DocumentItem[]>("/documents?limit=5")])
       .then(([s, d]) => {
         setStats(s);
-        setDocuments(d.slice(0, 5));
+        setDocuments(d);
       })
       .catch(() => {});
   }, []);
@@ -45,10 +45,10 @@ export default function DashboardPage() {
               <span className="h-10 w-10 rounded-xl bg-[#e4eddf] text-[#176b4d] grid place-items-center">
                 <Icon size={20} />
               </span>
-              <span className="text-xs text-[#68736c]">Live</span>
+              <span className="text-xs text-[#5f6a63]">Live</span>
             </div>
             <p className="text-3xl font-semibold mt-5">{value}</p>
-            <p className="text-sm text-[#68736c] mt-1">{label}</p>
+            <p className="text-sm text-[#5f6a63] mt-1">{label}</p>
           </div>
         ))}
       </section>
@@ -74,16 +74,16 @@ export default function DashboardPage() {
                     <p className="font-semibold truncate">
                       {doc.document_number || doc.title || doc.filename}
                     </p>
-                    <p className="text-xs text-[#68736c]">
+                    <p className="text-xs text-[#5f6a63]">
                       {legalStatusLabel(doc.legal_status)} · {doc.page_count} trang ·{" "}
                       {doc.chunk_count} chunks
                     </p>
                   </div>
-                  <StatusPill status={doc.status} />
+                  <StatusPill status={doc.status} stale={doc.stale} />
                 </div>
               ))
             ) : (
-              <p className="text-sm text-[#68736c] py-8 text-center">Chưa có văn bản.</p>
+              <p className="text-sm text-[#5f6a63] py-8 text-center">Chưa có văn bản.</p>
             )}
           </div>
         </div>
