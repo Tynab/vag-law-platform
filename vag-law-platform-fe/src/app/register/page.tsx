@@ -4,13 +4,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { authStore, register } from "@/lib/api";
+import { currentUser, register } from "@/lib/api";
 
 export default function RegisterPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   useEffect(() => {
-    if (authStore.get()) router.replace("/dashboard");
+    currentUser().then((user) => user && router.replace("/dashboard"));
   }, [router]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

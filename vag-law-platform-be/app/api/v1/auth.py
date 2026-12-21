@@ -46,7 +46,10 @@ async def register(payload: UserCreate, db: AsyncSession = Depends(get_db)) -> T
     )
     await db.commit()
     await db.refresh(user)
-    return Token(access_token=create_access_token(user.id), user=UserRead.model_validate(user))
+    return Token(
+        access_token=create_access_token(user.id, user.token_version),
+        user=UserRead.model_validate(user),
+    )
 
 
 @router.post("/login", response_model=Token)
@@ -72,9 +75,29 @@ async def login(
         resource_id=str(user.id),
     )
     await db.commit()
-    return Token(access_token=create_access_token(user.id), user=UserRead.model_validate(user))
+    return Token(
+        access_token=create_access_token(user.id, user.token_version),
+        user=UserRead.model_validate(user),
+    )
 
 
 @router.get("/me", response_model=UserRead)
 async def me(current_user: User = Depends(get_current_user)) -> User:
     return current_user
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+async def logout(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    """Revoke every access token issued to the current user so far (all devices)."""
+    current_user.token_version += 1
+    await record_activity(
+        db,
+        user_id=current_user.id,
+        action="user.logged_out",
+        resource_type="user",
+        resource_id=str(current_user.id),
+    )
+    await db.commit()

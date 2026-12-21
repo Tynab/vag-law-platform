@@ -16,12 +16,15 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "VAG Knowledge Platform"
+    # "production" disables the interactive API docs (/docs, /redoc, /openapi.json).
     environment: str = "development"
+    # Echoes every SQL statement with its parameters; keep off outside local debugging.
     debug: bool = False
+    log_level: str = "INFO"
     api_v1_prefix: str = "/api/v1"
     cors_origins: str = ""
 
-    secret_key: str = Field(min_length=16)
+    secret_key: str = Field(min_length=32)
     access_token_expire_minutes: int = 1440
     db_user: str
     db_pass: str

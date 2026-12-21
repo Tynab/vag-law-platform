@@ -1,7 +1,7 @@
 import os
 
 DEFAULTS = {
-    "SECRET_KEY": "test-secret-key-with-at-least-16-chars",
+    "SECRET_KEY": "test-secret-key-with-at-least-32-characters",
     "DB_USER": "test",
     "DB_PASS": "test",
     "POSTGRES_DATABASE": "test",

@@ -5,7 +5,8 @@ export type User = {
   is_active: boolean;
   created_at: string;
 };
-export type AuthResponse = { access_token: string; token_type: string; user: User };
+/** The proxy keeps the access token in an httpOnly cookie and strips it from the body. */
+export type AuthResponse = { token_type: string; user: User };
 export type DocumentItem = {
   id: string;
   filename: string;

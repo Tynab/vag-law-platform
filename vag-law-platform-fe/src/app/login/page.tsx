@@ -5,13 +5,13 @@ import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 import { ScanSearch } from "lucide-react";
 import { toast } from "sonner";
-import { authStore, login } from "@/lib/api";
+import { currentUser, login } from "@/lib/api";
 
 export default function LoginPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   useEffect(() => {
-    if (authStore.get()) router.replace("/dashboard");
+    currentUser().then((user) => user && router.replace("/dashboard"));
   }, [router]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

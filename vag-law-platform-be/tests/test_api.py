@@ -56,7 +56,11 @@ async def test_register_login_and_me(client: AsyncClient, register, password: st
 
 async def test_rejects_tokens_that_are_not_access_tokens(client: AsyncClient, register) -> None:
     await register()
-    token = jwt.encode({"sub": str(uuid4()), "type": "refresh"}, settings.secret_key, "HS256")
+    token = jwt.encode(
+        {"sub": str(uuid4()), "type": "refresh", "ver": 0, "exp": 9999999999},
+        settings.secret_key,
+        "HS256",
+    )
     response = await client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 401
 
@@ -194,3 +198,28 @@ async def test_query_without_ready_documents_returns_404(client: AsyncClient, re
         "/api/v1/queries", headers=headers, json={"question": "Điều 5 quy định gì?"}
     )
     assert response.status_code == 404
+
+
+async def test_logout_revokes_issued_tokens(client: AsyncClient, register) -> None:
+    headers = await register()
+    assert (await client.post("/api/v1/auth/logout", headers=headers)).status_code == 204
+    assert (await client.get("/api/v1/auth/me", headers=headers)).status_code == 401
+
+
+async def test_tokens_without_expiry_are_rejected(client: AsyncClient, register) -> None:
+    await register()
+    me = await client.get("/api/v1/auth/me", headers=await register("c@example.vn"))
+    token = jwt.encode(
+        {"sub": me.json()["id"], "type": "access", "ver": 0}, settings.secret_key, "HS256"
+    )
+    response = await client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 401
+
+
+async def test_upload_without_or_over_content_length_is_refused(
+    client: AsyncClient, register
+) -> None:
+    headers = await register()
+    too_big = {**headers, "Content-Length": str(settings.max_upload_size_bytes * 2)}
+    response = await client.post("/api/v1/documents", headers=too_big, content=b"x")
+    assert response.status_code == 413

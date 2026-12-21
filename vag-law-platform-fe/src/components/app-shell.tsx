@@ -14,7 +14,7 @@ import {
   X,
 } from "lucide-react";
 import clsx from "clsx";
-import { api, authStore } from "@/lib/api";
+import { currentUser, logout as endSession } from "@/lib/api";
 import type { User } from "@/lib/types";
 
 const navigation = [
@@ -30,17 +30,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [open, setOpen] = useState(false);
   useEffect(() => {
-    if (!authStore.get()) {
-      router.replace("/login");
-      return;
-    }
-    api<User>("/auth/me")
-      .then(setUser)
-      .catch(() => router.replace("/login"));
+    currentUser().then((me) => (me ? setUser(me) : router.replace("/login")));
   }, [router]);
-  function logout() {
-    authStore.clear();
-    router.replace("/login");
+  async function logout() {
+    try {
+      await endSession();
+    } finally {
+      router.replace("/login");
+    }
   }
   const sidebar = (
     <>
@@ -114,7 +111,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <span className="font-bold">Legal VAG</span>
         <span className="w-6" aria-hidden />
       </header>
-      <main className="lg:ml-64 min-h-screen p-5 md:p-8 lg:p-10">{children}</main>
+      <main className="lg:ml-64 min-h-screen p-5 md:p-8 lg:p-10">
+        {/* Pages load their data on mount, so wait for the session check first. */}
+        {user ? (
+          children
+        ) : (
+          <p className="text-sm text-[#5f6a63]" role="status">
+            Đang tải...
+          </p>
+        )}
+      </main>
     </div>
   );
 }
