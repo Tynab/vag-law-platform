@@ -13,11 +13,14 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   const token = authStore.get();
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  if (init.body && !(init.body instanceof FormData)) headers.set("Content-Type", "application/json");
+  if (init.body && !(init.body instanceof FormData))
+    headers.set("Content-Type", "application/json");
   const response = await fetch(`${API_URL}${path}`, { ...init, headers });
   if (!response.ok) {
     let message = `Yêu cầu thất bại (${response.status})`;
-    try { message = (await response.json()).detail ?? message; } catch {}
+    try {
+      message = (await response.json()).detail ?? message;
+    } catch {}
     if (response.status === 401) authStore.clear();
     throw new Error(message);
   }

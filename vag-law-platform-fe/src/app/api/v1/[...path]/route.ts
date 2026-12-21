@@ -21,10 +21,7 @@ type RouteContext = { params: Promise<{ path: string[] }> };
 async function proxy(request: NextRequest, context: RouteContext): Promise<Response> {
   const backendOrigin = process.env.BACKEND_INTERNAL_URL;
   if (!backendOrigin) {
-    return Response.json(
-      { detail: "BACKEND_INTERNAL_URL is not configured" },
-      { status: 503 },
-    );
+    return Response.json({ detail: "BACKEND_INTERNAL_URL is not configured" }, { status: 503 });
   }
 
   const { path } = await context.params;
