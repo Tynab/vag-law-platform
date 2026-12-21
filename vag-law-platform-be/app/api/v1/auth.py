@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -30,7 +31,12 @@ async def register(payload: UserCreate, db: AsyncSession = Depends(get_db)) -> T
         hashed_password=hash_password(payload.password),
     )
     db.add(user)
-    await db.flush()
+    try:
+        await db.flush()
+    except IntegrityError:
+        # Two concurrent registrations with the same e-mail.
+        await db.rollback()
+        raise HTTPException(status_code=409, detail="Email đã được sử dụng.") from None
     await record_activity(
         db,
         user_id=user.id,
@@ -49,7 +55,8 @@ async def login(
     db: AsyncSession = Depends(get_db),
 ) -> Token:
     user = await db.scalar(select(User).where(User.email == form.username.lower().strip()))
-    if user is None or not verify_password(form.password, user.hashed_password):
+    password_ok = verify_password(form.password, user.hashed_password if user else None)
+    if user is None or not password_ok:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Email hoặc mật khẩu không đúng.",

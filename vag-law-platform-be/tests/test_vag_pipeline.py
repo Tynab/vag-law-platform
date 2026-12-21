@@ -1,3 +1,4 @@
+from datetime import date
 from io import BytesIO
 from uuid import uuid4
 
@@ -71,7 +72,7 @@ def test_overlap_split_and_chunk_source_metadata() -> None:
 
 
 def test_legal_date_citation_and_exact_reference_rerank() -> None:
-    assert parse_legal_date("15/08/2025").isoformat() == "2025-08-15"
+    assert parse_legal_date("15/08/2025") == date(2025, 8, 15)
     metadata = {
         "filename": "nghi-dinh.pdf",
         "document_number": "130/2025/NĐ-CP",
@@ -88,3 +89,30 @@ def test_legal_date_citation_and_exact_reference_rerank() -> None:
     reranked = legal_rerank("Điểm a khoản 2 Điều 5 Nghị định 130/2025/NĐ-CP", matches)
     assert reranked[0]["metadata"]["article"] == "5"
     assert reranked[0]["score"] == 1.0
+
+
+def test_parse_legal_date_formats() -> None:
+    assert parse_legal_date("2025-08-15") == date(2025, 8, 15)
+    assert parse_legal_date("ngày 15 tháng 8 năm 2025") == date(2025, 8, 15)
+    assert parse_legal_date("31/02/2025") is None
+    assert parse_legal_date("") is None
+    assert parse_legal_date(None) is None
+
+
+def test_database_tls_connect_args() -> None:
+    import ssl
+
+    import certifi
+
+    from app.core.config import Settings
+
+    assert Settings(db_ssl_mode="disable").database_connect_args == {"ssl": "disable"}
+    assert Settings(db_ssl_mode="require").database_connect_args == {"ssl": "require"}
+    assert "ssl" not in Settings().database_dsn
+
+    cafile = certifi.where()  # any PEM bundle works for building the context
+    verify_ca = Settings(db_ssl_mode="verify-ca", db_ssl_root_cert=cafile).database_connect_args
+    assert isinstance(verify_ca["ssl"], ssl.SSLContext)
+    assert verify_ca["ssl"].check_hostname is False
+    verify_full = Settings(db_ssl_mode="verify-full", db_ssl_root_cert=cafile)
+    assert verify_full.database_connect_args["ssl"].check_hostname is True
